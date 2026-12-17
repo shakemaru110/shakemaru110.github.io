@@ -1,25 +1,35 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow, noarchive">
-  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#172622">
   <title>Playlist — 区間をつなぐ</title>
   <link rel="stylesheet" href="./playlist.css">
   <script src="./model.js" defer></script>
   <script src="./metadata.js" defer></script>
-  <script src="./player.js" defer></script>
+  <script src="./program.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
   <header class="page-header">
-    <div><span class="wordmark">Playlist<span aria-hidden="true">.</span></span><p>YouTubeの好きな区間を、ひとつの流れに。</p></div>
+    <div><span class="wordmark">Playlist<span aria-hidden="true">.</span></span><p>好きな区間と音量で、ひとつながりのプレイリスト。</p></div>
     <div class="header-actions"><span id="save-state" role="status">このブラウザに自動保存</span><button id="export" type="button">JSONを書き出す</button><label class="button" for="import">JSONを読み込む</label><input id="import" class="file-input" type="file" accept=".json,application/json"></div>
   </header>
   <main>
     <div id="storage-error" class="alert" role="alert" hidden></div>
+    <details id="connection-panel" class="connection-panel" open>
+      <summary>再生サーバー <span id="connection-state">未接続</span></summary>
+      <form id="connection-form" class="connection-fields">
+        <label>サーバーのURL<input id="server-url" type="url" placeholder="https://再生サーバーのアドレス" required autocomplete="url"></label>
+        <label>接続キー<input id="server-key" type="password" required autocomplete="current-password" spellcheck="false"></label>
+        <button id="connect" class="primary" type="submit">接続する</button>
+        <button id="load-server-library" type="button" disabled>サーバーのリストを読み込む</button>
+      </form>
+      <p id="connection-help" class="help">接続キーはサーバーの起動時に作成されます。初めて接続した端末ではサーバーに保存したリストを読み込みます。</p>
+    </details>
     <div class="library-bar">
       <label for="playlist-select">プレイリスト<select id="playlist-select"></select></label>
       <button id="new-playlist" type="button">新しいリスト</button>
@@ -29,35 +39,40 @@
       <section class="list-panel" aria-labelledby="list-heading">
         <div class="list-heading"><label class="sr-only" for="playlist-name">プレイリスト名</label><input id="playlist-name" maxlength="100" aria-label="プレイリスト名"><div><span id="clip-count">0本</span><label class="loop-label"><input id="loop" type="checkbox">繰り返し</label></div></div>
         <h1 id="list-heading" class="sr-only">プレイリストの動画</h1>
-        <p id="empty-state" class="empty-state">最初の動画を追加しましょう。<br><span>開始・終了時刻は、空欄のままでも使えます。</span></p>
+        <p id="empty-state" class="empty-state">動画を追加するか、作成済みのJSONを読み込んでください。</p>
         <ol id="clip-list" class="clip-list"></ol>
         <form id="clip-form" class="clip-form">
           <h2 id="form-heading">動画を追加</h2>
-          <label>YouTubeのURL<input id="video-url" type="text" placeholder="https://www.youtube.com/watch?v=…" maxlength="3000" required autocomplete="off" spellcheck="false"></label>
-          <label>動画タイトル <span class="optional">自動取得・変更可</span><input id="video-title" maxlength="200" placeholder="URLから元動画のタイトルを取得します"></label>
+          <label>YouTubeのURL<input id="video-url" type="text" maxlength="3000" required placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" spellcheck="false"></label>
+          <label>動画タイトル <span class="optional">自動取得・変更可</span><input id="video-title" maxlength="200" placeholder="元動画のタイトルを取得します"></label>
           <div class="form-actions"><button id="refresh-title" type="button">タイトルを再取得</button><p id="title-status" class="help" role="status" hidden></p></div>
-          <div class="time-fields"><label>開始時刻<input id="start-time" type="text" inputmode="decimal" placeholder="0:00" autocomplete="off" aria-describedby="time-help"></label><label>終了時刻<input id="end-time" type="text" inputmode="decimal" placeholder="動画の最後まで" autocomplete="off" aria-describedby="time-help"></label></div>
-          <p id="time-help" class="help">秒数、分:秒、時:分:秒で指定できます。例 90、1:30、0:01:30。空欄は先頭／最後です。</p>
-          <label class="volume-control" for="video-volume"><span>音量</span><input id="video-volume" type="range" min="0" max="100" step="1" value="100" aria-describedby="volume-help"><output id="video-volume-value" for="video-volume">100%</output></label>
-          <p id="volume-help" class="help">0%で消音、100%で元の音量です。追加後も一覧から調整できます。iPhone・iPadなどでは端末側の制約で音量設定が反映されない場合があります。</p>
+          <div class="time-fields"><label>開始時刻<input id="start-time" type="text" inputmode="decimal" maxlength="40" placeholder="0:00" aria-describedby="time-help"></label><label>終了時刻<input id="end-time" type="text" inputmode="decimal" maxlength="40" placeholder="動画の最後まで" aria-describedby="time-help"></label></div>
+          <p id="time-help" class="help">秒数、分:秒、時:分:秒で指定できます。開始・終了の空欄は先頭・最後です。</p>
+          <label class="volume-control" for="video-volume"><span>音量</span><input id="video-volume" type="range" min="0" max="100" step="1" value="100"><output id="video-volume-value" for="video-volume">100%</output></label>
+          <p class="help">音量は再生データに反映します。0%で消音、100%で元の音量です。区間・音量の変更後は再生データを作り直してください。</p>
           <p id="form-error" class="form-error" role="alert" hidden></p>
-          <div class="form-actions"><button id="save-clip" class="primary" type="submit">リストに追加</button><button id="cancel-edit" type="button" hidden>編集をやめる</button><span class="draft-note">入力途中の内容も保存します</span></div>
+          <div class="form-actions"><button id="save-clip" class="primary" type="submit">リストに追加</button><button id="cancel-edit" type="button" hidden>編集をやめる</button><span class="draft-note">入力途中の内容も自動保存</span></div>
         </form>
       </section>
       <section class="player-panel" aria-labelledby="player-heading">
-        <div class="player-top"><span class="eyebrow">NOW PLAYING</span><span id="playing-order"></span></div>
-        <h2 id="player-heading">再生する動画を選択</h2>
-        <p id="playing-range" class="range-label">追加した動画は、指定した区間で順番に再生します。</p>
-        <div id="player-slot" class="player-slot"><div id="player-frame" class="player-frame"><div id="youtube-player"></div><div id="player-placeholder" class="player-placeholder"><span class="play-symbol" aria-hidden="true"></span><p>再生ボタンでYouTubeに接続します</p></div></div></div>
-        <div id="floating-controls" class="floating-controls" hidden><button id="floating-play" type="button">一時停止</button><button id="return-player" type="button">元の位置へ戻る</button></div>
-        <div class="transport"><button id="previous" type="button">前の動画</button><button id="play" class="primary" type="button">再生</button><button id="next" type="button">次の動画</button></div>
-        <p id="play-status" class="play-status" role="status" aria-live="polite">再生すると、次の動画へ自動で切り替わります。</p>
-        <a id="open-youtube" class="youtube-link" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">YouTubeで開く</a>
-        <details class="playback-notes"><summary>ログインとスマホでの再生について</summary><p>このページはYouTubeの公式埋め込みプレーヤーを使います。<a href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">YouTubeにログインする</a>場合は、YouTube本体を開いてください。ログイン状態やPremium特典の埋め込みへの反映は、YouTube・ブラウザ側の仕様に依存します。</p><p>スマホのバックグラウンド再生・画面ロック中の連続再生には対応していません。ページを離れた場合は一時停止します。バックグラウンド再生にはYouTube Premiumの公式アプリをご利用ください。その場合、このページの区間指定・自動切替は引き継がれません。</p><p>埋め込み禁止・年齢制限・非公開の動画などは再生できない場合があります。開始位置にはYouTube側のキーフレームによる誤差が生じることがあります。</p></details>
+        <div class="player-top"><span class="eyebrow">CONTINUOUS PLAY</span><span id="playing-order"></span></div>
+        <h2 id="player-heading">再生データを準備しましょう</h2>
+        <p id="playing-range" class="range-label">指定区間と音量をまとめて、1本の連続メディアを作成します。</p>
+        <div class="prepare-actions"><button id="prepare" class="primary" type="button" disabled>再生データを作成</button><button id="cancel-job" type="button" hidden>作成を中止</button></div>
+        <progress id="job-progress" max="100" value="0" hidden aria-label="再生データの作成進捗"></progress>
+        <p id="job-status" class="help" role="status">再生サーバーに接続してください。</p>
+        <div class="mode-switch" role="group" aria-label="再生モード"><button id="mode-video" type="button" aria-pressed="false">動画</button><button id="mode-audio" type="button" aria-pressed="true">音声・画面オフ用</button></div>
+        <video id="video-player" controls playsinline preload="metadata" hidden aria-label="プレイリスト動画"></video>
+        <div id="audio-panel" class="audio-panel"><span class="audio-art" aria-hidden="true">♫</span><p>画面をオフにして聴く場合は<br>音声モードで再生してください。</p><audio id="audio-player" controls preload="metadata" aria-label="プレイリスト音声"></audio></div>
+        <div class="transport"><button id="previous" type="button" disabled>前の動画</button><button id="play" class="primary" type="button" disabled>再生</button><button id="next" type="button" disabled>次の動画</button></div>
+        <p id="play-status" class="play-status" role="status">作成が完了したら「再生」を押してください。</p>
+        <p class="help">区間の切り替えと音量調整は準備済みのメディア内で行われます。音声はステレオのまま保持します。</p>
+        <details class="playback-notes"><summary>再生と保存について</summary><p>初回の作成には動画の取得・変換時間がかかります。画面を離れてもサーバー側の作成は続き、再接続後に進捗を確認できます。</p><p>音声モードは連続したM4A、動画モードはMP4を再生します。iOSの画面ロック中の再生は実機での確認が必要です。YouTube公式の再生回数・視聴時間への加算は行いません。</p><p>外出先からはHTTPSの再生サーバーに接続してください。サーバーを動かしているPCやサービスの停止中は再生データに接続できません。</p></details>
       </section>
     </div>
-    <footer>編集内容はこの端末・ブラウザに保存します。別のブラウザへの同期はありません。ブラウザのデータ削除に備え、JSONを書き出して保管できます。</footer>
+    <footer>編集内容はこのブラウザと、接続中の再生サーバーに保存します。同時編集は最後の保存が優先されます。JSONを書き出して保管できます。</footer>
   </main>
-  <template id="clip-template"><li class="clip-row"><div class="clip-main"><button class="clip-play" type="button" aria-label="この動画を再生">再生</button><div class="clip-info"><h3></h3><p class="clip-range"></p><span class="video-id"></span></div></div><label class="clip-volume volume-control"><span>音量</span><input class="clip-volume-input" type="range" min="0" max="100" step="1" value="100"><output>100%</output></label><div class="clip-actions"><button data-action="up" type="button">上へ</button><button data-action="down" type="button">下へ</button><button data-action="edit" type="button">編集</button><button data-action="remove" class="danger" type="button">削除</button></div></li></template>
+  <div id="mini-controls" class="mini-controls" hidden><span id="mini-title"></span><button id="mini-play" type="button">再生</button></div>
+  <template id="clip-template"><li class="clip-row"><div class="clip-main"><button class="clip-play" type="button" disabled>再生</button><div class="clip-info"><h3></h3><p class="clip-range"></p><span class="video-id"></span></div></div><label class="clip-volume volume-control"><span>音量</span><input class="clip-volume-input" type="range" min="0" max="100" step="1" value="100"><output>100%</output></label><div class="clip-actions"><button data-action="up" type="button">上へ</button><button data-action="down" type="button">下へ</button><button data-action="edit" type="button">編集</button><button data-action="remove" class="danger" type="button">削除</button></div></li></template>
 </body>
 </html>

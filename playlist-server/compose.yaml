@@ -1,0 +1,15 @@
+services:
+  playlist:
+    build:
+      context: ..
+      dockerfile: playlist-server/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - playlist-data:/data
+    environment:
+      PLAYLIST_ACCESS_KEY: ${PLAYLIST_ACCESS_KEY:?接続キーを.envに設定してください}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+volumes:
+  playlist-data:

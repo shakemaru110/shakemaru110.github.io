@@ -12,3 +12,15 @@ body.has-floating-player main{padding-bottom:300px}
 .clip-volume{margin-top:12px}
 .volume-control input[type=range]{width:100%;min-width:0;min-height:36px;margin:0;accent-color:#24664b;cursor:pointer}
 .volume-control output{text-align:right;font-variant-numeric:tabular-nums}
+.connection-panel{padding:18px 22px;margin-bottom:24px;background:#fff;border:1px solid #d4ded7;border-radius:10px}
+.connection-panel summary{cursor:pointer;font-size:1rem}.connection-panel summary span{margin-left:12px;font-size:.875rem;color:#64796e}
+.connection-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:12px;margin:20px 0 12px}
+.connection-fields label{display:grid;gap:8px;min-width:0;font-size:.875rem}.connection-fields input{width:100%;min-width:0;padding:11px 12px;border:1px solid #cbd9cf;border-radius:6px;font-size:1rem}
+#load-server-library{grid-column:1/-1;justify-self:start}.prepare-actions{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:12px}
+#job-progress{width:100%;height:10px;margin:8px 0;accent-color:#24664b}#job-status{overflow-wrap:anywhere;font-size:.875rem;margin-bottom:20px}
+.mode-switch{display:flex;gap:8px;margin:16px 0}.mode-switch button{flex:1}.mode-switch button[aria-pressed=true]{background:#e5f1e9;border-color:#65977b;color:#19553b}
+#video-player{display:block;width:100%;aspect-ratio:16/9;border-radius:8px;background:#172622}
+.audio-panel{padding:26px 12px 16px;border:1px solid #dde7df;border-radius:10px;background:#f0f6f2;text-align:center}.audio-art{font-size:2.8rem;color:#24664b}.audio-panel p{color:#577364;font-size:.875rem;line-height:1.8}.audio-panel audio{display:block;width:100%;margin-top:20px}
+.mini-controls{position:fixed;z-index:25;left:0;right:0;bottom:0;display:flex;align-items:center;gap:16px;padding:10px max(16px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom));border-top:1px solid #c9d4ce;background:#fffffff5;box-shadow:0 -4px 20px #17262212}.mini-controls span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.875rem}.mini-controls button{min-width:100px}
+body.has-program main{padding-bottom:110px}
+@media(max-width:700px){.connection-fields{grid-template-columns:1fr}.connection-panel{padding:16px}.connection-fields button{width:100%}#load-server-library{justify-self:stretch}.mode-switch button{padding:10px 6px}}

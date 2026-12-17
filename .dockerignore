@@ -1,0 +1,4 @@
+.git
+.playlist-data
+node_modules
+playlist-server/.env

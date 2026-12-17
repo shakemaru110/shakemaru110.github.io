@@ -1,1 +1,3 @@
 /node_modules/
+/.playlist-data/
+/playlist-server/.env
