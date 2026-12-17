@@ -52,7 +52,7 @@ export async function probe(file, config, signal) {
   return { duration, video: info.streams.some(s => s.codec_type === 'video'), audio: info.streams.some(s => s.codec_type === 'audio') };
 }
 
-async function sourceVideo(videoId, config, signal, progress) {
+export async function sourceVideo(videoId, config, signal, progress) {
   const folder = path.join(config.dataDir, 'sources', videoId);
   await mkdir(folder, { recursive: true });
   const cache = path.join(folder, 'source.json');
@@ -88,6 +88,13 @@ export function segmentArgs(source, output, clip, duration) {
     '-vf', 'scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24',
     '-af', `volume=${clip.volume / 100},aresample=48000`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26',
     '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
+    '-movflags', '+faststart', '-progress', 'pipe:1', output];
+}
+
+export function audioAdjustmentArgs(video, source, output, clip, duration) {
+  return ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', video, '-ss', String(clip.start), '-i', source,
+    '-t', String(duration), '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy',
+    '-af', `volume=${clip.volume / 100},aresample=48000`, '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
     '-movflags', '+faststart', '-progress', 'pipe:1', output];
 }
 
@@ -134,10 +141,24 @@ export async function renderProgram(playlist, directory, config, signal, progres
     if (!await exists(segment)) {
       update('rendering');
       const temporary = segment.replace('.mp4', '.partial.mp4');
-      await run(config.ffmpeg, segmentArgs(source, temporary, clip, duration), { signal, onLine: line => {
+      const videoCache = path.join(config.dataDir, 'segments', fingerprint({ videoId: clip.videoId, start: clip.start, duration }) + '.video.json');
+      let reusableVideo = null;
+      try {
+        const entry = JSON.parse(await readFile(videoCache, 'utf8'));
+        const candidate = path.join(config.dataDir, 'segments', path.basename(entry.file));
+        if (await exists(candidate)) reusableVideo = candidate;
+      } catch {}
+      // Reuse normalized video from existing renders when only the gain changes.
+      if (!reusableVideo) for (const volume of [100, 50]) {
+        const candidate = path.join(config.dataDir, 'segments', fingerprint({ version: 1, videoId: clip.videoId, start: clip.start, duration, volume }) + '.mp4');
+        if (await exists(candidate)) { reusableVideo = candidate; break; }
+      }
+      const args = reusableVideo ? audioAdjustmentArgs(reusableVideo, source, temporary, clip, duration) : segmentArgs(source, temporary, clip, duration);
+      await run(config.ffmpeg, args, { signal, onLine: line => {
         const match = line.match(/^out_time_us=(\d+)/); if (match) update('rendering', Math.min(1, Number(match[1]) / 1000000 / duration));
       } });
       await rename(temporary, segment);
+      await writeJSON(videoCache, { file: path.basename(segment) });
     }
     const actual = await probe(segment, config, signal);
     chapters.push({ clipId: clip.id, videoId: clip.videoId, title: clip.title, sourceStart: clip.start, sourceEnd: end, volume: clip.volume, offset, duration: actual.duration });

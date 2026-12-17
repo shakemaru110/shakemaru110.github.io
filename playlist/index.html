@@ -48,7 +48,7 @@
           <div class="form-actions"><button id="refresh-title" type="button">タイトルを再取得</button><p id="title-status" class="help" role="status" hidden></p></div>
           <div class="time-fields"><label>開始時刻<input id="start-time" type="text" inputmode="decimal" maxlength="40" placeholder="0:00" aria-describedby="time-help"></label><label>終了時刻<input id="end-time" type="text" inputmode="decimal" maxlength="40" placeholder="動画の最後まで" aria-describedby="time-help"></label></div>
           <p id="time-help" class="help">秒数、分:秒、時:分:秒で指定できます。開始・終了の空欄は先頭・最後です。</p>
-          <label class="volume-control" for="video-volume"><span>音量</span><input id="video-volume" type="range" min="0" max="100" step="1" value="100"><output id="video-volume-value" for="video-volume">100%</output></label>
+          <label class="volume-control" for="video-volume"><span>音量</span><input id="video-volume" type="range" min="0" max="100" step="0.01" value="100"><output id="video-volume-value" for="video-volume">100%</output></label>
           <p class="help">音量は再生データに反映します。0%で消音、100%で元の音量です。区間・音量の変更後は再生データを作り直してください。</p>
           <p id="form-error" class="form-error" role="alert" hidden></p>
           <div class="form-actions"><button id="save-clip" class="primary" type="submit">リストに追加</button><button id="cancel-edit" type="button" hidden>編集をやめる</button><span class="draft-note">入力途中の内容も自動保存</span></div>
@@ -73,6 +73,6 @@
     <footer>編集内容はこのブラウザと、接続中の再生サーバーに保存します。同時編集は最後の保存が優先されます。JSONを書き出して保管できます。</footer>
   </main>
   <div id="mini-controls" class="mini-controls" hidden><span id="mini-title"></span><button id="mini-play" type="button">再生</button></div>
-  <template id="clip-template"><li class="clip-row"><div class="clip-main"><button class="clip-play" type="button" disabled>再生</button><div class="clip-info"><h3></h3><p class="clip-range"></p><span class="video-id"></span></div></div><label class="clip-volume volume-control"><span>音量</span><input class="clip-volume-input" type="range" min="0" max="100" step="1" value="100"><output>100%</output></label><div class="clip-actions"><button data-action="up" type="button">上へ</button><button data-action="down" type="button">下へ</button><button data-action="edit" type="button">編集</button><button data-action="remove" class="danger" type="button">削除</button></div></li></template>
+  <template id="clip-template"><li class="clip-row"><div class="clip-main"><button class="clip-play" type="button" disabled>再生</button><div class="clip-info"><h3></h3><p class="clip-range"></p><span class="video-id"></span></div></div><label class="clip-volume volume-control"><span>音量</span><input class="clip-volume-input" type="range" min="0" max="100" step="0.01" value="100"><output>100%</output></label><div class="clip-actions"><button data-action="up" type="button">上へ</button><button data-action="down" type="button">下へ</button><button data-action="edit" type="button">編集</button><button data-action="remove" class="danger" type="button">削除</button></div></li></template>
 </body>
 </html>

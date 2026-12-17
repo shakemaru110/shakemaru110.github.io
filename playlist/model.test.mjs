@@ -95,19 +95,19 @@ test('after completing the playlist the saved cursor points to its beginning', (
 
 test('clip volumes default to 100 and reject invalid values without treating zero as missing', () => {
   const draft = { ...M.blankDraft(), url: 'M7lc1UVf-VE' };
-  for (const volume of [0, 37, 100]) assert.equal(M.clipFromDraft({ ...draft, volume }).volume, volume);
+  for (const volume of [0, 0.5, 37, 37.42, 100]) assert.equal(M.clipFromDraft({ ...draft, volume }).volume, volume);
   delete draft.volume;
   assert.equal(M.clipFromDraft(draft).volume, 100);
-  for (const volume of [-1, 101, 0.5, NaN, Infinity, null, '50']) assert.throws(() => M.clipFromDraft({ ...draft, volume }));
+  for (const volume of [-1, 101, NaN, Infinity, null, '50']) assert.throws(() => M.clipFromDraft({ ...draft, volume }));
 });
 
 test('volume settings round trip through JSON and legacy saves migrate to 100', () => {
   const library = M.newLibrary();
   const list = fixture().list;
   library.playlists = [list]; library.selectedId = list.id;
-  list.clips[0].volume = 0; list.clips[1].volume = 37; list.draft.volume = 62;
+  list.clips[0].volume = 0; list.clips[1].volume = 37.42; list.draft.volume = 62.17;
   assert.deepEqual(plain(M.validateLibrary(plain(library))), plain(library));
-  for (const volume of [-1, 101, 0.5, null, '50']) {
+  for (const volume of [-1, 101, null, '50']) {
     const invalid = plain(library); invalid.playlists[0].clips[0].volume = volume;
     assert.throws(() => M.validateLibrary(invalid));
     const invalidDraft = plain(library); invalidDraft.playlists[0].draft.volume = volume;

@@ -3,7 +3,7 @@ window.PlaylistModel = (() => {
   const KEY = 'shakemaru.playlist.library.v1';
   const uid = () => crypto.randomUUID();
   const blankDraft = () => ({ editingId: null, url: '', title: '', start: '', end: '', volume: 100 });
-  const validVolume = value => value === undefined || (Number.isInteger(value) && value >= 0 && value <= 100);
+  const validVolume = value => value === undefined || (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100);
   const newList = (name = 'マイプレイリスト') => ({ id: uid(), name, loop: false, clips: [], draft: blankDraft() });
   function newLibrary() {
     const list = newList();
@@ -57,7 +57,7 @@ window.PlaylistModel = (() => {
     const start = parseTime(draft.start, 0);
     const end = parseTime(draft.end, null);
     if (end !== null && end <= start) throw new Error('終了時刻は開始時刻より後にしてください。');
-    if (!validVolume(draft.volume)) throw new Error('音量は0〜100の整数で指定してください。');
+    if (!validVolume(draft.volume)) throw new Error('音量は0〜100で指定してください。');
     return { id: existingId || uid(), videoId: video.videoId, title: draft.title.trim().slice(0, 200), start, end, volume: draft.volume ?? 100 };
   }
   function validateLibrary(data) {

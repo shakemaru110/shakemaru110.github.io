@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { createApplication, validatePlaylist, parseRange, issueTicket, validTicket } from './server.mjs';
 import { renderProgram, run, probe } from './render.mjs';
+import { balanceVolumes, measureLoudness } from './loudness.mjs';
 const exec = promisify(execFile);
 const secret = 'test-only-private-key-with-more-than-20-characters';
 const clip = (id, volume = 100) => ({ id, videoId: 'M7lc1UVf-VE', title: 'Clip '+id, start: 0, end: 1, volume });
@@ -26,6 +27,13 @@ test('media tickets are scoped, signed and expire', () => {
   assert.equal(validTicket(ticket, 'job-b', secret, 1001), false);
   assert.equal(validTicket(ticket+'x', 'job-a', secret, 1001), false);
   assert.equal(validTicket(ticket, 'job-a', secret, 1000+8*86400000), false);
+});
+test('LUFS balancing uses the quietest original segment as 100 percent and only attenuates', () => {
+  const result = balanceVolumes([{inputLufs:-20},{inputLufs:-26},{inputLufs:-23}]);
+  assert.equal(result.targetLufs,-26);
+  assert.deepEqual(result.clips.map(c=>c.volume),[50.12,100,70.79]);
+  assert.ok(result.clips.every(c=>c.gainDb<=0&&Math.abs(c.predictedLufs+26)<.005));
+  for(const input of [[],[{inputLufs:-Infinity}],[{inputLufs:NaN}]])assert.throws(()=>balanceVolumes(input));
 });
 test('iOS media byte ranges support open and suffix ranges and reject invalid/multiple ranges', () => {
   assert.deepEqual(parseRange('bytes=0-1',100),{start:0,end:1});
@@ -83,5 +91,12 @@ test('real FFmpeg joins exact segments, applies 50 percent volume and keeps ster
     };
     const change=await loudness(result.chapters[1].offset+.15)-await loudness(.15);
     assert.ok(change < -5 && change > -7,'50 percent should be approximately -6 dB: '+change);
+    const first=await measureLoudness(path.join(destination,'program.m4a'),.15,.8,tools);
+    const second=await measureLoudness(path.join(destination,'program.m4a'),result.chapters[1].offset+.15,result.chapters[1].offset+.8,tools);
+    assert.ok(Math.abs(second.inputLufs-first.inputLufs+6.02)<.3,`LUFS follows constant gain: ${first.inputLufs} -> ${second.inputLufs}`);
+    list.clips[0].volume=73.42;list.clips[1].volume=19.85;
+    const reused=await renderProgram(list,path.join(dataDir,'jobs','reused'),{...tools,dataDir},new AbortController().signal,()=>{});
+    assert.equal(reused.chapters[0].volume,73.42);
+    assert.ok(Math.abs(reused.duration-result.duration)<.1,'Gain-only changes reuse video without changing duration');
   } finally {await rm(dataDir,{recursive:true,force:true});}
 });
