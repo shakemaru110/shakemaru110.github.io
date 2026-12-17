@@ -20,6 +20,7 @@ $nodePath | Set-Content -LiteralPath (Join-Path $privateDir 'runtime-path.txt')
 $env:FFMPEG = (Get-Command ffmpeg -ErrorAction Stop).Source
 $env:FFPROBE = (Get-Command ffprobe -ErrorAction Stop).Source
 $env:YTDLP = Join-Path $toolsDir 'yt-dlp.exe'
+if (-not $env:CORS_ORIGINS) { $env:CORS_ORIGINS = 'https://shakemaru110.github.io' }
 if (-not (Test-Path -LiteralPath $env:YTDLP)) { throw '先にSetup-Tools.ps1を実行してください。' }
 $serverFile = Join-Path $PSScriptRoot 'server.mjs'
 $serverProcess = $null
@@ -66,7 +67,8 @@ if ($Public) {
         Start-Sleep -Milliseconds 250
         if ($tunnelProcess.HasExited) { throw 'HTTPS接続を開始できませんでした。tunnel-error.logを確認してください。' }
         $log = Get-Content -LiteralPath $tunnelLog -Raw -ErrorAction SilentlyContinue
-        if ($log -match 'https://[a-z0-9-]+\.trycloudflare\.com') { $address = $Matches[0]+'/playlist/'; break }
+        $addressMatch = [regex]::Match([string]$log, 'https://[a-z0-9-]+\.trycloudflare\.com')
+        if ($addressMatch.Success) { $address = $addressMatch.Value+'/playlist/'; break }
     } while ((Get-Date) -lt $deadline)
     if ($address -notlike 'https://*') { throw '外部接続URLを取得できませんでした。' }
 }

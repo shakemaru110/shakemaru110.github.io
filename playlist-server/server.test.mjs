@@ -44,7 +44,7 @@ test('iOS media byte ranges support open and suffix ranges and reject invalid/mu
 test('authenticated API creates reusable jobs, protects private data, supports range and persists library', async () => {
   const dataDir = await mkdtemp(path.join(tmpdir(),'playlist-api-'));
   let renders = 0;
-  const app = await createApplication({ dataDir, token:secret, ...tools, render:async (list, directory, config, signal, progress) => {
+  const app = await createApplication({ dataDir, token:secret, origins:'https://shakemaru110.github.io', ...tools, render:async (list, directory, config, signal, progress) => {
     renders++; progress({phase:'joining',progress:96});
     await writeFile(path.join(directory,'program.mp4'),'0123456789');await writeFile(path.join(directory,'program.m4a'),'abcdefghij');
     return {duration:2,chapters:list.clips.map((c,i)=>({...c,clipId:c.id,offset:i,duration:1,sourceStart:0,sourceEnd:1}))};
@@ -56,6 +56,12 @@ test('authenticated API creates reusable jobs, protects private data, supports r
     assert.equal((await fetch(base+'/api/library')).status,401);
     assert.equal((await fetch(base+'/.playlist-data/access-key.txt')).status,404);
     assert.equal((await fetch(base+'/api/library',{headers:{...headers,Origin:'https://foreign.example'}})).status,403);
+    const allowed = await fetch(base+'/api/library',{headers:{...headers,Origin:'https://shakemaru110.github.io'}});
+    assert.equal(allowed.status,200);
+    assert.equal(allowed.headers.get('access-control-allow-origin'),'https://shakemaru110.github.io');
+    const noKey = await fetch(base+'/api/library',{headers:{Origin:'https://shakemaru110.github.io'}});
+    assert.equal(noKey.status,401);
+    assert.equal(noKey.headers.get('access-control-allow-origin'),'https://shakemaru110.github.io');
     const list=playlist(), library={format:'youtube-segment-playlists',version:1,selectedId:list.id,playlists:[list],cursor:null};
     assert.equal((await fetch(base+'/api/library',{method:'PUT',headers,body:JSON.stringify(library)})).status,200);
     assert.equal((await (await fetch(base+'/api/library',{headers})).json()).playlists[0].clips[1].volume,50);
@@ -66,6 +72,9 @@ test('authenticated API creates reusable jobs, protects private data, supports r
     const media=await fetch(base+job.program.videoUrl,{headers:{Range:'bytes=2-5'}});
     assert.equal(media.status,206);assert.equal(media.headers.get('content-range'),'bytes 2-5/10');assert.equal(await media.text(),'2345');
     assert.equal((await fetch(base+job.program.audioUrl,{method:'HEAD'})).headers.get('content-length'),'10');
+    const download=await fetch(base+job.program.audioUrl+'&download=1',{method:'HEAD'});
+    assert.equal(download.headers.get('content-disposition'),'attachment; filename="playlist.m4a"');
+    for(const asset of ['sw.js','offline.js','offline-db.js','manifest.webmanifest','icon.svg'])assert.equal((await fetch(base+'/playlist/'+asset)).status,200);
     assert.equal((await fetch(base+job.program.videoUrl,{headers:{Range:'bytes=100-'}})).status,416);
     assert.equal((await fetch(base+'/media/'+job.id+'/program.mp4')).status,401);
     await fetch(base+'/api/jobs',{method:'POST',headers,body:JSON.stringify({playlist:list})});assert.equal(renders,1);

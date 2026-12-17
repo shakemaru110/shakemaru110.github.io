@@ -1,6 +1,10 @@
 ﻿$ErrorActionPreference = 'Stop'
 $siteRoot = Split-Path $PSScriptRoot -Parent
 $privateDir = Join-Path $siteRoot '.playlist-data'
+$serviceTask = Get-ScheduledTask -TaskName 'ShakemaruPlaylistServer' -ErrorAction SilentlyContinue
+if ($serviceTask -and $serviceTask.Actions.Arguments -like ('*'+(Join-Path $PSScriptRoot 'Run-PlaylistService.ps1')+'*')) {
+    Stop-ScheduledTask -TaskName 'ShakemaruPlaylistServer'
+}
 foreach ($name in @('tunnel','server')) {
     $pidFile = Join-Path $privateDir ($name+'.pid')
     if (-not (Test-Path -LiteralPath $pidFile)) { continue }

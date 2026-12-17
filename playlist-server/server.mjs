@@ -163,6 +163,7 @@ export async function createApplication(config) {
         const start = range?.start ?? 0, end = range?.end ?? info.size - 1;
         const headers = { 'Content-Type': media[2].endsWith('mp4') ? 'video/mp4' : 'audio/mp4', 'Accept-Ranges': 'bytes',
           'Content-Length': end - start + 1, 'Cache-Control': 'private,max-age=3600' };
+        if (url.searchParams.has('download')) headers['Content-Disposition'] = 'attachment; filename="playlist.'+(media[2].endsWith('mp4') ? 'mp4' : 'm4a')+'"';
         if (range) headers['Content-Range'] = `bytes ${start}-${end}/${info.size}`;
         res.writeHead(range ? 206 : 200, headers);
         if (req.method === 'HEAD') return res.end();
@@ -171,9 +172,9 @@ export async function createApplication(config) {
       }
       if (url.pathname === '/') { res.writeHead(302, { Location: '/playlist/' }); return res.end(); }
       const file = url.pathname === '/playlist/' ? 'index.html' : url.pathname.replace('/playlist/', '');
-      if (req.method !== 'GET' || !url.pathname.startsWith('/playlist/') || !['index.html', 'app.js', 'model.js', 'metadata.js', 'program.js', 'playlist.css'].includes(file)) return json(res, 404, { error: 'Not found' });
+      if (req.method !== 'GET' || !url.pathname.startsWith('/playlist/') || !['index.html', 'app.js', 'model.js', 'metadata.js', 'program.js', 'playlist.css', 'offline-db.js', 'offline.js', 'sw.js', 'manifest.webmanifest', 'icon.svg'].includes(file)) return json(res, 404, { error: 'Not found' });
       const content = await readFile(path.join(root, 'playlist', file));
-      res.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript; charset=utf-8' : file.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript; charset=utf-8' : file.endsWith('.css') ? 'text/css; charset=utf-8' : file.endsWith('.webmanifest') ? 'application/manifest+json' : file.endsWith('.svg') ? 'image/svg+xml' : 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(content);
     } catch (error) { if (!res.headersSent) json(res, 400, { error: error.message }); else res.destroy(); }
   });

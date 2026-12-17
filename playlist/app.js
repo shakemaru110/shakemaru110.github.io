@@ -5,6 +5,10 @@
   let library = M.newLibrary(), hadSaved = false, recovery = null, records = {}, connection = null, connected = false;
   let mode = 'audio', activeProgram = null, activeListId = null, activeJobId = null, lastChapter = -1, saveTimer, pollTimer, generation = 0, lastSave = 0;
   let titleTimer, titleVersion = 0, manualVersion = 0;
+  const Offline = window.PlaylistOffline, OFFLINE_LAST = 'shakemaru.playlist.offline.last', OFFLINE_POSITIONS = 'shakemaru.playlist.offline.positions';
+  let offlineReady = false, offlineItems = [], offlineId = null, offlineSnapshot = null, offlineKind = null, offlineSaving = null;
+  let playbackSources = { audio:null, video:null }, offlinePositions = {};
+  try { offlinePositions = JSON.parse(localStorage.getItem(OFFLINE_POSITIONS) || '{}'); } catch {}
   const selected = () => library.playlists.find(p => p.id === library.selectedId);
   const media = () => mode === 'audio' ? $('audio-player') : $('video-player');
   const message = text => { $('storage-error').textContent = text; $('storage-error').hidden = !text; };
@@ -32,7 +36,7 @@
       return data;
     } catch (error) {
       if (error.name === 'AbortError') throw new Error('接続がタイムアウトしました。サーバーの起動とURLを確認してください。');
-      if (error instanceof TypeError) throw new Error('サーバーに接続できません。HTTPSのURLと接続許可を確認してください。');
+      if (error instanceof TypeError) throw new Error('サーバーに接続できません。PC上のサーバーが起動しているか、現在のHTTPS接続URLかを確認してください。');
       throw error;
     } finally { clearTimeout(timer); }
   }
@@ -50,6 +54,7 @@
     }, 650);
   }
   function playable() {
+    if (offlineId) return Boolean(activeProgram && activeListId === selected().id && offlineSnapshot === T.signature(selected()));
     const record = records[selected().id];
     return Boolean(activeProgram && activeListId === selected().id && record?.id === activeJobId && record?.snapshot === T.signature(selected()));
   }
@@ -69,6 +74,13 @@
     const index = T.chapterAt(chapters, item.currentTime || 0), chapter = chapters[index];
     $('play').disabled = $('previous').disabled = $('next').disabled = !ready;
     $('mini-controls').hidden = !ready;
+    $('save-offline-audio').disabled = $('save-offline-video').disabled = !ready || !connected || !offlineReady || !!offlineId || !!offlineSaving;
+    $('mode-audio').disabled = !!offlineId && offlineKind !== 'audio'; $('mode-video').disabled = !!offlineId && offlineKind !== 'video';
+    for (const kind of ['audio','video']) {
+      const link = $('download-'+kind), source = ready && playbackSources[kind];
+      link.hidden = !source;
+      if (source) { const url = new URL(source); url.searchParams.set('download','1'); link.href = url.href; link.download = 'playlist.'+(kind === 'audio' ? 'm4a' : 'mp4'); }
+    }
     document.body.classList.toggle('has-program', ready);
     const text = item.paused ? '再生' : '一時停止';
     $('play').textContent = $('mini-play').textContent = text;
@@ -99,6 +111,7 @@
   }
   function remember() {
     if (!playable()) return;
+    if (offlineId) { offlinePositions[offlineId] = media().ended ? 0 : media().currentTime; try { localStorage.setItem(OFFLINE_POSITIONS,JSON.stringify(offlinePositions)); } catch {} }
     if (media().ended) { library.cursor = null; save(false); return; }
     const index = T.chapterAt(activeProgram.chapters, media().currentTime);
     const chapter = activeProgram.chapters[index]; if (!chapter) return;
@@ -108,6 +121,7 @@
   function deactivate() {
     for (const item of [$('audio-player'), $('video-player')]) { item.pause(); item.removeAttribute('src'); item.load(); }
     activeProgram = null; activeListId = null; activeJobId = null; lastChapter = -1;
+    offlineId = offlineSnapshot = offlineKind = null; playbackSources = { audio:null, video:null };
   }
   function edited() {
     $('audio-player').loop = $('video-player').loop = selected().loop;
@@ -186,7 +200,9 @@
   function applyProgram(job, snapshot) {
     if (snapshot !== T.signature(selected())) return;
     const resume = T.resumeTime(job.program.chapters, library.cursor, selected().id);
-    const wasSame = activeProgram && activeJobId === job.id && activeListId === selected().id;
+    const wasSame = activeProgram && !offlineId && activeJobId === job.id && activeListId === selected().id;
+    offlineId = offlineSnapshot = offlineKind = null;
+    playbackSources = { audio:connection.url + job.program.audioUrl, video:connection.url + job.program.videoUrl };
     activeProgram = job.program; activeListId = selected().id; activeJobId = job.id; lastChapter = -1;
     for (const [item, route] of [[$('video-player'), job.program.videoUrl], [$('audio-player'), job.program.audioUrl]]) {
       const source = connection.url + route;
@@ -219,6 +235,8 @@
   async function restoreJob() {
     const stamp = ++generation; clearTimeout(pollTimer);
     $('job-progress').hidden = true; $('cancel-job').hidden = true;
+    const local = offlineItems.find(item => item.playlistId === selected().id && item.signature === T.signature(selected()));
+    if (local && offlineReady) { activateOffline(local); return; }
     const record = records[selected().id];
     if (connected && record?.server === connection.url && record.snapshot === T.signature(selected())) await pollJob(record.id, record.snapshot, stamp);
     else $('job-status').textContent = connected ? '「再生データを作成」で、このリストを準備できます。' : '再生サーバーに接続してください。';
@@ -286,6 +304,7 @@
     seekClip(chapters[next].clipId);
   }
   function setMode(next) {
+    if (offlineId && next !== offlineKind) return;
     if (mode === next) return;
     const previous = media(), time = previous.currentTime || 0, playing = !previous.paused;
     previous.pause(); mode = next;
@@ -362,6 +381,84 @@
   // Saving on visibility changes never pauses native media.
   document.addEventListener('visibilitychange', () => { if (document.hidden) remember(); });
   window.addEventListener('pagehide', () => remember());
-  renderLibrary();
-  if (connection?.key) $('connection-form').requestSubmit();
+  async function refreshOfflineItems() {
+    offlineItems = await Offline.list();
+    $('offline-items').replaceChildren(...offlineItems.map(item => {
+      const row = document.createElement('li'), title = document.createElement('strong'), detail = document.createElement('p'), actions = document.createElement('div');
+      title.textContent = item.playlistName; detail.textContent = (item.kind === 'audio' ? '音声' : '動画')+'・'+(item.size/1024/1024).toFixed(1)+' MB・'+new Date(item.savedAt).toLocaleString('ja-JP');
+      actions.className = 'offline-actions';
+      const play = document.createElement('button'); play.type = 'button'; play.textContent = '端末保存から再生'; play.addEventListener('click', () => { activateOffline(item); playOffline(); });
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'danger'; remove.textContent = '端末の保存を削除';
+      remove.addEventListener('click', async () => {
+        if (!confirm('この端末に保存したデータを削除しますか？')) return;
+        if (offlineId === item.id) { deactivate(); renderPlayback(); }
+        try { await Offline.remove(item.id); await refreshOfflineItems(); $('offline-status').textContent = 'この端末の保存を削除しました。'; }
+        catch { $('offline-status').textContent = '保存データを削除できませんでした。'; }
+      });
+      actions.append(play,remove); row.append(title,detail,actions); return row;
+    }));
+  }
+  function activateOffline(item) {
+    remember(); deactivate();
+    const saved = M.validateLibrary(item.library).playlists.find(list => list.id === item.playlistId);
+    if (!saved) return;
+    let list = library.playlists.find(p => p.id === saved.id && T.signature(p) === item.signature);
+    if (!list) {
+      const copyId = 'offline_'+item.id;
+      list = library.playlists.find(p => p.id === copyId && JSON.stringify(p.clips) === JSON.stringify(saved.clips));
+      if (!list) {
+        list = structuredClone(saved);
+        if (library.playlists.some(p => p.id === list.id)) { list.id = library.playlists.some(p => p.id === copyId) ? M.uid() : copyId; list.name += '（端末保存）'; }
+        library.playlists.push(list);
+      }
+    }
+    library.selectedId = list.id;
+    offlineId = item.id; offlineKind = item.kind; offlineSnapshot = T.signature(list);
+    activeProgram = item.program; activeListId = list.id; activeJobId = item.jobId; lastChapter = -1;
+    playbackSources = { audio:null, video:null }; playbackSources[item.kind] = Offline.url(item);
+    mode = item.kind; $('video-player').hidden = mode !== 'video'; $('audio-panel').hidden = mode !== 'audio';
+    $('mode-video').setAttribute('aria-pressed',String(mode === 'video')); $('mode-audio').setAttribute('aria-pressed',String(mode === 'audio'));
+    const position = offlinePositions[item.id] ?? T.resumeTime(item.program.chapters,item.library.cursor,item.playlistId);
+    const target = media(); target.src = playbackSources[item.kind]; target.loop = list.loop;
+    target.addEventListener('loadedmetadata', () => { target.currentTime = Math.min(position,Math.max(0,target.duration-.01)); renderPlayback(); }, { once:true }); target.load();
+    try { localStorage.setItem(OFFLINE_LAST,item.id); } catch {}
+    $('job-status').textContent = '端末に保存したデータです。PCに接続せず再生できます。';
+    $('job-progress').hidden = $('cancel-job').hidden = true;
+    $('play-status').textContent = '端末保存から再生できます。再生を押してください。';
+    renderLibrary(); save(false);
+  }
+  function playOffline() { play(true); }
+  async function storeOffline(kind) {
+    if (!playable() || !connected || offlineId || offlineSaving) return;
+    const source = playbackSources[kind]; if (!source) return;
+    if (offlineItems.some(item => item.jobId === activeJobId && item.kind === kind)) { $('offline-status').textContent = 'この再生データはすでに端末へ保存されています。下の一覧から再生できます。'; return; }
+    const metadata = { kind, jobId:activeJobId, playlistId:selected().id, playlistName:selected().name, signature:T.signature(selected()),
+      library:JSON.parse(JSON.stringify(library)), program:{ duration:activeProgram.duration, chapters:structuredClone(activeProgram.chapters) } };
+    offlineSaving = new AbortController(); $('cancel-offline').hidden = false; $('offline-progress').hidden = false;
+    $('offline-status').textContent = '端末に保存しています。完了するまで画面を開いておいてください。'; renderPlayback();
+    try {
+      const item = await Offline.store(source,metadata,offlineSaving.signal,(received,total) => {
+        if (total) $('offline-progress').value = received/total*100; else $('offline-progress').removeAttribute('value');
+        $('offline-status').textContent = '保存中 '+(received/1024/1024).toFixed(1)+' MB'+(total ? ' / '+(total/1024/1024).toFixed(1)+' MB' : '')+'。完了まで画面を開いておいてください。';
+      });
+      await refreshOfflineItems();
+      try { localStorage.setItem(OFFLINE_LAST,item.id); } catch {}
+      $('offline-status').textContent = '保存完了。このページはPCを停止しても開いて再生できます。下の「端末保存から再生」を使ってください。';
+    } catch (error) { $('offline-status').textContent = error.name === 'AbortError' ? '保存を中止しました。' : '保存できませんでした。'+error.message; }
+    finally { offlineSaving = null; $('cancel-offline').hidden = true; $('offline-progress').hidden = true; renderPlayback(); }
+  }
+  $('save-offline-audio').addEventListener('click', () => storeOffline('audio'));
+  $('save-offline-video').addEventListener('click', () => storeOffline('video'));
+  $('cancel-offline').addEventListener('click', () => offlineSaving?.abort());
+  async function initializeOffline() {
+    try {
+      await Offline.ready(); offlineReady = true; await refreshOfflineItems();
+      $('offline-status').textContent = offlineItems.length ? '保存済みデータはPCへの接続なしで再生できます。' : '再生データの準備後、音声または動画を端末へ保存できます。';
+      let last; try { last = localStorage.getItem(OFFLINE_LAST); } catch {}
+      const item = offlineItems.find(x => x.id === last) || offlineItems.find(x => x.kind === 'audio') || offlineItems[0];
+      if (item) { activateOffline(item); $('connection-state').textContent = '端末保存で再生可能'; $('connection-panel').open = false; return; }
+    } catch { $('offline-status').textContent = 'このブラウザでは端末への保存を準備できません。ファイルとして保存する方法も使えます。'; }
+    renderPlayback(); if (connection?.key && navigator.onLine) $('connection-form').requestSubmit();
+  }
+  renderLibrary(); initializeOffline();
 })();

@@ -6,11 +6,16 @@
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#172622">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <title>Playlist — 区間をつなぐ</title>
   <link rel="stylesheet" href="./playlist.css">
   <script src="./model.js" defer></script>
   <script src="./metadata.js" defer></script>
   <script src="./program.js" defer></script>
+  <script src="./offline-db.js" defer></script>
+  <script src="./offline.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -67,7 +72,17 @@
         <div class="transport"><button id="previous" type="button" disabled>前の動画</button><button id="play" class="primary" type="button" disabled>再生</button><button id="next" type="button" disabled>次の動画</button></div>
         <p id="play-status" class="play-status" role="status">作成が完了したら「再生」を押してください。</p>
         <p class="help">区間の切り替えと音量調整は準備済みのメディア内で行われます。音声はステレオのまま保持します。</p>
-        <details class="playback-notes"><summary>再生と保存について</summary><p>初回の作成には動画の取得・変換時間がかかります。画面を離れてもサーバー側の作成は続き、再接続後に進捗を確認できます。</p><p>音声モードは連続したM4A、動画モードはMP4を再生します。iOSの画面ロック中の再生は実機での確認が必要です。YouTube公式の再生回数・視聴時間への加算は行いません。</p><p>外出先からはHTTPSの再生サーバーに接続してください。サーバーを動かしているPCやサービスの停止中は再生データに接続できません。</p></details>
+        <section class="offline-panel" aria-labelledby="offline-heading">
+          <h3 id="offline-heading">PCを止めて再生する</h3>
+          <p class="help">PCに接続中にデータを端末へ保存してください。「保存完了」と表示された後は、PCを止めてもこのページで再生できます。</p>
+          <div class="offline-actions"><button id="save-offline-audio" type="button" disabled>音声をこの端末に保存</button><button id="save-offline-video" type="button" disabled>動画をこの端末に保存</button><button id="cancel-offline" type="button" hidden>保存を中止</button></div>
+          <progress id="offline-progress" max="100" value="0" hidden aria-label="端末への保存進捗"></progress>
+          <p id="offline-status" class="help" role="status">端末の保存機能を確認しています…</p>
+          <ul id="offline-items" class="offline-items" aria-label="この端末に保存したリスト"></ul>
+          <details class="file-downloads"><summary>ファイルとして保存する</summary><p class="help">M4A・MP4をiPhoneの「ファイル」アプリへ保存する方法です。ダウンロード完了後はPCへの接続が不要です。</p><div class="offline-actions"><a id="download-audio" class="button" hidden>M4Aをダウンロード</a><a id="download-video" class="button" hidden>MP4をダウンロード</a></div></details>
+          <p class="help">端末への保存が完了するまで、この画面を開いておいてください。保存後は同じページをホーム画面に追加すると開きやすくなります。Safariのデータ削除・空き容量不足で保存が消える場合があるため、長期保管にはファイル保存もおすすめします。</p>
+        </section>
+        <details class="playback-notes"><summary>再生と保存について</summary><p>初回の作成には動画の取得・変換時間がかかります。画面を離れてもサーバー側の作成は続き、再接続後に進捗を確認できます。</p><p>音声モードは連続したM4A、動画モードはMP4を再生します。iOSの画面ロック中の再生は実機での確認が必要です。YouTube公式の再生回数・視聴時間への加算は行いません。</p><p>外出先からはHTTPSの再生サーバーに接続してください。PCの停止中は、端末への保存が完了したデータを再生できます。新しい動画の取得・生成にはサーバー接続が必要です。</p></details>
       </section>
     </div>
     <footer>編集内容はこのブラウザと、接続中の再生サーバーに保存します。同時編集は最後の保存が優先されます。JSONを書き出して保管できます。</footer>
